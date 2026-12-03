@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / "news.json"
 FEEDS = [
  ("Cape Breton","Local",'"Cape Breton" when:7d',13),
- ("Cape Breton","Local",'"New Waterford" when:7d',5),
- ("Cape Breton","Local",'CBRM when:7d',5),
+ ("Cape Breton","Local",'"New Waterford" ("Nova Scotia" OR "Cape Breton" OR CBRM) when:7d',5),
+ ("Cape Breton","Local",'CBRM ("Cape Breton" OR "Nova Scotia") when:7d',5),
  ("Nova Scotia","Province",'"Nova Scotia" when:3d',10),
  ("Canada","National",'Canada when:2d',10),
  ("World","International",'world news when:1d',10),
@@ -50,6 +50,35 @@ DIRECT = [
  ("Sports","General","https://globalnews.ca/sports/feed/","Global News",15),
 ]
 LOCAL = re.compile(r"cape breton|new waterford|glace bay|north sydney|sydney mines|sydney, n\.?s\.?|sydney, nova scotia|port hawkesbury|cbrm|eskasoni|membertou|baddeck|ingonish|louisbourg|inverness county|richmond county|victoria county", re.I)
+# The Google News country setting is not a geographic filter. Require
+# positive Canadian/local evidence for ambiguous place names.
+CAPE_BRETON_CONTEXT = re.compile(r"\bcape breton\b|\bcbrm\b|\bglace bay\b|\bnorth sydney\b|\bsydney mines\b|\bsydney river\b|\bnew victoria\b|\bport hawkesbury\b|\beskasoni\b|\bmembertou\b|\bbaddeck\b|\bingonish\b|\blouisbourg\b", re.I)
+NS_CONTEXT = re.compile(r"\bnova scotia\b|(?<![A-Za-z])N\.S\.(?![A-Za-z])|\bhalifax\b|\bns government\b", re.I)
+WATERFORD = re.compile(r"\bwaterford\b", re.I)
+FOREIGN_WATERFORD = re.compile(r"\b(?:county waterford|co\.?\s+waterford|waterford city|waterford county|waterford united|waterford fc|ireland|irish|munster|gaelic|gaa|ohio|connecticut|michigan|wisconsin|california)\b", re.I)
+LOCAL_PUBLISHERS = {"cape breton post", "cape breton spectator", "cape breton regional municipality"}
+LOCAL_DOMAINS = ("capebretonpost.com", "capebretonspectator.com", "cbrm.ns.ca")
+
+def local_story(section, title, description, publisher, publisher_url, regional_feed=False):
+ text = title + " " + description
+ host = (urllib.parse.urlsplit(publisher_url).hostname or "").lower()
+ local_publisher = publisher.casefold().strip() in LOCAL_PUBLISHERS or any(host == d or host.endswith("." + d) for d in LOCAL_DOMAINS)
+ cape_breton = bool(CAPE_BRETON_CONTEXT.search(text))
+ nova_scotia = bool(NS_CONTEXT.search(text))
+ # Even a regional news source can run overseas stories.
+ if WATERFORD.search(title):
+  if FOREIGN_WATERFORD.search(title) and not cape_breton and not re.search(r"\bnova scotia\b", title, re.I):
+   return False
+  if re.search(r"\bnew waterford\b", title, re.I):
+   return cape_breton or nova_scotia or local_publisher or regional_feed
+  # Other Waterfords are not the user's hometown.
+  return cape_breton or bool(re.search(r"\bnova scotia\b", text, re.I))
+ if section == "Cape Breton":
+  return cape_breton or local_publisher or (bool(LOCAL.search(text)) and (nova_scotia or regional_feed))
+ if section == "Nova Scotia":
+  return nova_scotia or cape_breton or local_publisher or regional_feed
+ return True
+
 AGE = {"Cape Breton":7,"Nova Scotia":3,"Canada":2,"World":2,"Business":3,"Technology":4,"Health":4,"Sports":3}
 
 def clean(s):
@@ -89,7 +118,11 @@ def main():
    se=n.find("source");publisher=source or clean(se.text if se is not None else "")
    if publisher and title.endswith(" - "+publisher):title=title[:-(len(publisher)+3)]
    if not title or not link.startswith("https://"):continue
-   if source and section=="Cape Breton" and not LOCAL.search(title+" "+clean(n.findtext("description"))):continue
+   if section in ("Cape Breton","Nova Scotia"):
+    publisher_url = (se.get("url") or "") if se is not None else link
+    if not local_story(section,title,clean(n.findtext("description")),publisher,publisher_url,regional_feed=bool(source)):
+     print("Rejected non-local headline:",title)
+     continue
    try:
     published=parsedate_to_datetime(n.findtext("pubDate"))
     if published.tzinfo is None:continue
