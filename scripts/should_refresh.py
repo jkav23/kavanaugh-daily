@@ -20,7 +20,7 @@ def needs_refresh():
         return True
 
     now = datetime.now(timezone.utc).astimezone(ZONE)
-    if now.hour < 5 or now.hour >= 21:
+    if now.hour < 5 or now.hour >= 23:
         print("Outside the morning and afternoon publishing windows.")
         return False
 
@@ -37,10 +37,12 @@ def needs_refresh():
         if published.tzinfo is None:
             raise ValueError("Missing timezone on feed timestamp")
         published_local = published.astimezone(ZONE)
-        if published_local >= window_start and published_local <= now:
+        if (published_local >= window_start and published_local <= now
+                and edition.get("edition_status") == "live"
+                and edition.get("audio_status") == "ready"):
             print("Edition already published for this window:", published_local.isoformat())
             return False
-        print("Published edition is older than this window:", published_local.isoformat())
+        print("Edition is stale, partial, or missing audio; retrying:", published_local.isoformat())
     except Exception as exc:
         print("Could not verify published edition; refresh as a precaution:", exc)
     return True
