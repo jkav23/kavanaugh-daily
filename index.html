@@ -38,7 +38,7 @@
     <div class="edition-info"><div><div class="kicker" id="edition-kicker">The Morning Edition</div><h1 id="greeting">A clearer view of today's news.</h1><p class="caption" id="edition-updated">Personalized for your interests</p></div><div class="edition-controls"><button class="action" id="refresh-btn" type="button" title="Check whether a newer edition has been published">↻ Check edition</button><button class="action action-solid" id="customize-btn" type="button">⚙ Customize</button></div></div>
     <div class="lead-grid" id="lead-grid"><article class="lead-card" id="lead-card"><div class="lead-art"></div><div class="lead-shade"></div><div class="lead-contents" id="lead-contents"></div></article>
       <div class="side"><section class="weather" aria-label="New Waterford weather"><div class="side-label">Your local forecast</div><div class="weather-town">New Waterford, N.S.</div><div class="weather-main"><span class="weather-icon" id="weather-icon" aria-hidden="true">☁</span><span class="weather-temp" id="weather-temp">--°</span></div><div class="weather-details" id="weather-detail">Checking live conditions…</div><div class="weather-forecast" id="weather-days"><span class="forecast-item">Loading forecast</span></div><div class="small-attribution">Forecast: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></div></section>
-        <section class="audio" aria-label="Audio headline briefing"><div><div class="side-label">On the air</div><h2>Listen to your headlines</h2><p>Enjoy a recorded headline roundup with a more natural neural voice. Updated alongside the news.</p></div><div><audio id="audio-player" controls preload="none" aria-label="Play the daily narrated headline briefing" style="width:100%;margin-top:14px;min-width:0"><source src="./briefing.mp3" type="audio/mpeg">Your browser does not support audio playback.</audio><div class="audio-status" id="audio-status">Recorded audio briefing · <a href="./briefing.txt" style="color:#e3ebed;text-decoration:underline">Read transcript</a></div></div></section></div>
+        <section class="audio" aria-label="Audio headline briefing"><div><div class="side-label">On the air</div><h2>Listen to your headlines</h2><p>Enjoy a recorded headline roundup with a more natural neural voice. Updated alongside the news.</p></div><div><audio id="audio-player" controls hidden preload="none" aria-label="Play the daily narrated headline briefing" style="width:100%;margin-top:14px;min-width:0">Your browser does not support audio playback.</audio><div class="audio-status" id="audio-status">Checking audio availability…</div></div></section></div>
     </div>
     <div class="news-toolbar"><h2 id="stories-title">Today's stories</h2><span class="toolbar-grow"></span><input class="search" type="search" id="search" placeholder="Search your headlines…" aria-label="Search your headlines"></div>
     <div id="sport-filters" class="sport-filters" hidden></div>
@@ -98,7 +98,7 @@
       const dayFormat={year:'numeric',month:'2-digit',day:'2-digit'};
       const today=formatDate(now,dayFormat),publishedDay=formatDate(latest,dayFormat);
       const hour=d=>Number(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Halifax',hour:'numeric',hourCycle:'h23'}).format(d));
-      return hour(now)>=8&&(publishedDay!==today||(hour(now)>=16&&hour(latest)<12));
+      return hour(now)>=6&&(publishedDay!==today||hour(latest)<5||(hour(now)>=14&&hour(latest)<12));
     }
     function render(){renderNav();renderLead();
       const delayed=editionIsLate();
@@ -106,7 +106,7 @@
       $('edition-kicker').textContent=delayed?'Latest Available Edition':atlanticHour<12?'The Morning Edition':atlanticHour<17?'The Afternoon Edition':'The Evening Edition';
       $('edition-status-top').textContent=delayed?'Update delayed':data.edition_status==='starter'?'Starter edition':data.edition_status==='partial'?'Partial feed update':'RSS edition';
       const update=data.edition_status==='starter'?'Preview edition (Oct 2026) · Automatic updates begin after publishing':`Last feed refresh: ${formatDate(data.updated_at,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} Atlantic`;
-      $('edition-updated').textContent=update+(delayed?' · Scheduled update delayed':'');
+      $('edition-updated').textContent=update+(delayed?' · Scheduled update delayed':'')+(data.edition_status==='partial'?' · Some news sections unavailable; retry pending':'');
       const titles={'All':"A clearer view of today's news.",'Saved':'Your reading list.'};$('greeting').textContent=titles[section]||`Latest: ${section}`;
       $('stories-title').textContent=section==='All'?"Today's stories":section==='Saved'?'Saved stories':section+' headlines';
       $('sport-filters').hidden=section!=='Sports';if(section==='Sports')$('sport-filters').innerHTML=SPORT_TOPICS.map(t=>`<button class="filter-btn ${sportFilter===t?'active':''}" data-sport="${escapeHTML(t)}">${escapeHTML(t)}</button>`).join('');
@@ -122,6 +122,7 @@
       const player=$('audio-player');
       const status=$('audio-status');
       player.addEventListener('error',()=>{
+        if(player.hidden)return;
         status.textContent='Audio is not available for this edition yet. Try again after the next news update.';
       });
       player.addEventListener('playing',()=>{status.textContent='Now playing the recorded headline briefing.'});
@@ -143,9 +144,19 @@
         if(!Array.isArray(next.articles)||!next.articles.length)throw new Error('Empty edition');
         const changed=next.updated_at!==data.updated_at;
         data=next;render();
-        if(changed&&$('audio-player').paused){
-          $('audio-player').src='./briefing.mp3?edition='+encodeURIComponent(data.updated_at);
-          $('audio-player').load();
+        const player=$('audio-player'),status=$('audio-status');
+        const available=data.edition_status!=='starter'&&data.audio_status!=='unavailable';
+        const version=encodeURIComponent(data.updated_at);
+        if(!available){
+          player.pause();player.removeAttribute('src');player.load();player.hidden=true;
+          status.textContent='Audio unavailable for this edition. Fresh headlines are still available below.';
+        }else{
+          player.hidden=false;
+          if(player.paused && player.dataset.edition!==version){
+            player.src='./briefing.mp3?edition='+version;
+            player.dataset.edition=version;player.load();
+            status.innerHTML='Recorded audio briefing · <a href="./briefing.txt?edition='+version+'" style="color:#e3ebed;text-decoration:underline">Read transcript</a>';
+          }
         }
         if(!quiet)toast(changed?'Latest published edition loaded.':'You already have the latest published edition.');
         else if(changed)toast('New edition loaded automatically.');
@@ -156,7 +167,7 @@
       }
     }
     document.addEventListener('click',evt=>{const nav=evt.target.closest('[data-section]');if(nav){setSection(nav.dataset.section);return}const save=evt.target.closest('[data-save]');if(save){toggleSave(save.dataset.save);return}const sport=evt.target.closest('[data-sport]');if(sport){sportFilter=sport.dataset.sport;render();return}if(evt.target.closest('[data-prefs]'))showPrefs()});
-    $('customize-btn').addEventListener('click',showPrefs);$('prefs-close').addEventListener('click',savePrefs);$('prefs-reset').addEventListener('click',()=>[...$('prefs-list').querySelectorAll('input')].forEach(input=>input.checked=true));$('search').addEventListener('input',e=>{query=e.target.value.trim();render()});$('refresh-btn').addEventListener('click',refreshEdition);initAudio();
+    $('customize-btn').addEventListener('click',showPrefs);$('prefs-close').addEventListener('click',savePrefs);$('prefs-reset').addEventListener('click',()=>[...$('prefs-list').querySelectorAll('input')].forEach(input=>input.checked=true));$('search').addEventListener('input',e=>{query=e.target.value.trim();render()});$('refresh-btn').addEventListener('click',()=>refreshEdition(false));initAudio();
     const now=new Date();$('small-clock').textContent=formatDate(now,{weekday:'long',day:'numeric',month:'long',year:'numeric'});render();weather();
     // Only look for an updated JSON edition when hosted via http(s), not in a file preview.
     if(/^https?:$/.test(location.protocol)){
