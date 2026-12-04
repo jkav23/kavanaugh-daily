@@ -13,6 +13,7 @@ on:
     - cron: '37 11,17,22 * * *'
       timezone: 'America/Halifax'
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -48,7 +49,24 @@ jobs:
         run: python scripts/update_news.py
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
+        id: pages_artifact
         with:
           path: .
+      - name: Wait for the uploaded Pages artifact to become visible
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_ARTIFACT_ID: ${{ steps.pages_artifact.outputs.artifact_id }}
+        run: |
+          [[ "$PAGES_ARTIFACT_ID" =~ ^[0-9]+$ ]] || exit 1
+          for delay in 0 2 3 5 8 13; do
+            sleep "$delay"
+            if timeout 8s gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" \
+              --jq '.artifacts[] | select(.expired == false) | .id' | grep -Fxq "$PAGES_ARTIFACT_ID"; then
+              echo "Pages artifact is visible."
+              exit 0
+            fi
+          done
+          echo "::error::The uploaded Pages artifact is not visible yet."
+          exit 1
       - id: deployment
         uses: actions/deploy-pages@v4
