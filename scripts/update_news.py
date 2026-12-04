@@ -185,6 +185,6 @@ def main():
    used={a["id"] for a in balanced}
    selection=balanced+[a for a in selection if a["id"] not in used]
   articles.extend(selection[:limit])
- DEST.write_text(json.dumps({"updated_at":datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00","Z"),"edition_status":"live" if len(fresh_sections)==len(LIMITS) else "partial","fresh_sections":fresh_sections,"audio_status":"unavailable","note":"Public RSS headline metadata and outbound publisher links; check original sources for details.","articles":articles},ensure_ascii=False,indent=2)+"\n")
+ DEST.write_text(json.dumps({"updated_at":datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00","Z"),"edition_status":"live" if len(fresh_sections)==len(LIMITS) else "partial","fresh_sections":fresh_sections,"note":"Public RSS headline metadata and outbound publisher links; check original sources for details.","articles":articles},ensure_ascii=False,indent=2)+"\n")
  print("Updated",len(articles),"headlines from",success,"feeds")
 if __name__=="__main__":main()

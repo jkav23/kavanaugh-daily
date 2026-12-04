@@ -28,13 +28,11 @@ The GitHub Actions workflow targets one morning edition shortly after **8 a.m.**
 ## What currently works
 
 - Responsive homepage and sections, keyword search, favourites, topic preference settings stored in your browser.
-- A generated MP3 audio news briefing with a neural narrator, plus a text transcript.
 - Live current weather and a short forecast for New Waterford via Open-Meteo, requiring an online connection.
 - News retrieval from Google News RSS with dates, titles, sources, and links (which may route through Google News), including dedicated **Technology** coverage of AI, devices, cybersecurity, Canadian technology, and software.
 
 ## Planned, not implemented yet
 
-- A full 10-minute professionally scripted audio bulletin (the present audio is a shorter recorded headline roundup).
 - Automated relevance scoring and feedback-learning system across devices.
 - Photographs, licensed thumbnails, full-article summaries, scores integration, dedicated archives.
 

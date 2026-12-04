@@ -23,9 +23,9 @@ class EditionTests(unittest.TestCase):
         edition = {"updated_at": "2026-12-04T12:10:00Z", "edition_status": "live"}
         self.assertFalse(edition_is_current(edition, edition_window(now), now))
 
-    def test_partial_with_no_audio_still_counts(self):
+    def test_partial_edition_still_counts(self):
         now = utc("2026-12-05T00:10:00")
-        edition = {"updated_at": "2026-12-04T23:09:00Z", "edition_status": "partial", "audio_status": "unavailable"}
+        edition = {"updated_at": "2026-12-04T23:09:00Z", "edition_status": "partial"}
         self.assertTrue(edition_is_current(edition, edition_window(now), now))
 
     def test_future_and_starter_editions_do_not_count(self):

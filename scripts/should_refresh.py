@@ -49,7 +49,7 @@ def needs_refresh():
         )
         with urllib.request.urlopen(req, timeout=20) as response:
             edition = json.load(response)
-        # A published headlines edition counts even if optional feeds or audio fail,
+        # A published headlines edition counts even if some feeds fail,
         # so retries do not keep replacing the same morning or evening edition.
         if edition_is_current(edition, window_start, now):
             print("Edition already published for this window:", edition["updated_at"])
