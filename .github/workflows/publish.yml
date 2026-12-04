@@ -3,10 +3,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  # Hourly UTC retry; the freshness check selects Atlantic local publishing windows.
-  # Off-hour minute reduces exposure to GitHub's top-of-hour congestion.
+  # Keep the two editions on Atlantic time year-round. Off-hour minutes
+  # reduce GitHub queue congestion; later runs retry only a missing edition.
   schedule:
-    - cron: '17 * * * *'
+    - cron: '7 8,19 * * *'
+      timezone: 'America/Halifax'
+    - cron: '23 9,14,20 * * *'
+      timezone: 'America/Halifax'
+    - cron: '37 11,17,22 * * *'
+      timezone: 'America/Halifax'
 permissions:
   contents: read
   pages: write
@@ -21,9 +26,11 @@ jobs:
       refresh: ${{ steps.check.outputs.refresh }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check published edition for this morning or afternoon
+      - name: Check whether the morning or evening edition has already published
         id: check
-        run: python3 scripts/should_refresh.py
+        run: |
+          python3 -m unittest discover -s tests
+          python3 scripts/should_refresh.py
   publish:
     needs: check_freshness
     if: needs.check_freshness.outputs.refresh == 'true'

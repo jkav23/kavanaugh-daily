@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#152b3b">
-  <meta name="description" content="Your personalized morning news, starting in Cape Breton and extending across Canada, the world, and sports.">
+  <meta name="description" content="Your personalized morning and evening news, starting in Cape Breton and extending across Canada, the world, and sports.">
   <title>The Kavanaugh Daily | Cape Breton First</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <style>
@@ -44,7 +44,7 @@
     <div id="sport-filters" class="sport-filters" hidden></div>
     <div id="sections" aria-live="polite"></div>
   </main>
-  <footer class="footer"><div class="wrap footer-in"><div><div class="footer-brand">The Kavanaugh Daily</div><p>Built for your mornings in Cape Breton. Sources are credited; headlines link to reporting.</p></div><div><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather by Open-Meteo</a></div></div></footer>
+  <footer class="footer"><div class="wrap footer-in"><div><div class="footer-brand">The Kavanaugh Daily</div><p>Built for your mornings and evenings in Cape Breton. Sources are credited; headlines link to reporting.</p></div><div><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather by Open-Meteo</a></div></div></footer>
   <dialog id="prefs"><h2>Make it yours</h2><p>Choose the sections you'd like to see. Saved preferences remain on this browser.</p><div id="prefs-list"></div><div class="dialog-buttons"><button class="action" type="button" id="prefs-reset">Select all</button><button class="action action-solid" type="button" id="prefs-close">Save preferences</button></div></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script>
@@ -91,22 +91,25 @@
     function sectionMarkup(cat, all=false){let arr=bySection(cat).filter(searchable);if(section==='All'&&!query&&cat===leadArticle()?.category)arr=arr.filter(a=>a.id!==leadArticle().id);if(cat==='Sports'&&sportFilter!=='All')arr=arr.filter(a=>a.topic===sportFilter);if(!arr.length)return '';
       const display=all?arr:arr.slice(0,cat==='Sports'?6:3);
       return `<section class="section"><div class="section-heading"><h3 class="section-title"><small>${cat==='Cape Breton'?'Closer to home':'Your edition'}</small>${escapeHTML(cat)}</h3>${!all&&arr.length>display.length?`<button class="section-link" type="button" data-section="${escapeHTML(cat)}">View all ${arr.length} →</button>`:''}</div><div class="stories">${display.map(storyMarkup).join('')}</div></section>`}
-    function editionIsLate(){
+    const atlanticHour=d=>Number(formatDate(d,{hour:'numeric',hourCycle:'h23'}));
+    function editionIsLate(now=new Date()){
       if(data.edition_status==='starter')return false;
-      const latest=new Date(data.updated_at),now=new Date();
-      if(!Number.isFinite(latest.getTime()))return false;
+      const latest=new Date(data.updated_at);
+      if(!Number.isFinite(latest.getTime()))return true;
       const dayFormat={year:'numeric',month:'2-digit',day:'2-digit'};
-      const today=formatDate(now,dayFormat),publishedDay=formatDate(latest,dayFormat);
-      const hour=d=>Number(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Halifax',hour:'numeric',hourCycle:'h23'}).format(d));
-      return hour(now)>=6&&(publishedDay!==today||hour(latest)<5||(hour(now)>=14&&hour(latest)<12));
+      const isToday=formatDate(now,dayFormat)===formatDate(latest,dayFormat);
+      const currentHour=atlanticHour(now),publishedHour=atlanticHour(latest);
+      if(currentHour>=21)return !isToday||publishedHour<19;
+      if(currentHour>=10)return !isToday||publishedHour<8;
+      return false;
     }
     function render(){renderNav();renderLead();
       const delayed=editionIsLate();
-      const atlanticHour=Number(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Halifax',hour:'numeric',hourCycle:'h23'}).format(new Date()));
-      $('edition-kicker').textContent=delayed?'Latest Available Edition':atlanticHour<12?'The Morning Edition':atlanticHour<17?'The Afternoon Edition':'The Evening Edition';
+      const publishedHour=atlanticHour(data.updated_at);
+      $('edition-kicker').textContent=delayed?'Latest Available Edition':data.edition_status==='starter'||publishedHour<8?'The Latest Edition':publishedHour>=19?'The Evening Edition':'The Morning Edition';
       $('edition-status-top').textContent=delayed?'Update delayed':data.edition_status==='starter'?'Starter edition':data.edition_status==='partial'?'Partial feed update':'RSS edition';
       const update=data.edition_status==='starter'?'Preview edition (Oct 2026) · Automatic updates begin after publishing':`Last feed refresh: ${formatDate(data.updated_at,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} Atlantic`;
-      $('edition-updated').textContent=update+(delayed?' · Scheduled update delayed':'')+(data.edition_status==='partial'?' · Some news sections unavailable; retry pending':'');
+      $('edition-updated').textContent=update+(delayed?' · Scheduled update delayed':'')+(data.edition_status==='partial'?' · Some news sections unavailable':'');
       const titles={'All':"A clearer view of today's news.",'Saved':'Your reading list.'};$('greeting').textContent=titles[section]||`Latest: ${section}`;
       $('stories-title').textContent=section==='All'?"Today's stories":section==='Saved'?'Saved stories':section+' headlines';
       $('sport-filters').hidden=section!=='Sports';if(section==='Sports')$('sport-filters').innerHTML=SPORT_TOPICS.map(t=>`<button class="filter-btn ${sportFilter===t?'active':''}" data-sport="${escapeHTML(t)}">${escapeHTML(t)}</button>`).join('');

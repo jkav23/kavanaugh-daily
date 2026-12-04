@@ -23,7 +23,7 @@ Then visit `http://localhost:8000`.
 5. Once the job has completed, use the URL shown in **Settings → Pages**. The site should be at `https://YOUR-USERNAME.github.io/kavanaugh-daily/` (replace username).
 6. On your iPhone open it in Safari, choose **Share → Add to Home Screen**.
 
-The included GitHub Actions workflow attempts morning and afternoon updates (with backup attempts at **5:17 and 6:41 a.m.**, and **2:13 and 3:29 p.m.**, `America/Halifax` local time), subject to GitHub Actions queue delays and provider availability. GitHub can disable scheduled workflows after 60 days of inactivity in public repositories; check occasionally.
+The GitHub Actions workflow targets one morning edition shortly after **8 a.m.** and one evening edition shortly after **7 p.m.**, `America/Halifax` local time. It retries a missing edition later in the same window without replacing an already published edition. GitHub queue delays and upstream feed outages can affect timing. GitHub can disable scheduled workflows after 60 days of inactivity in public repositories; check occasionally.
 
 ## What currently works
 

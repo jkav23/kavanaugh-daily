@@ -12,6 +12,24 @@ from zoneinfo import ZoneInfo
 
 ZONE = ZoneInfo("America/Halifax")
 URL = "https://jkav23.github.io/kavanaugh-daily/news.json"
+MORNING_HOUR = 8
+EVENING_HOUR = 19
+PUBLISHED_STATES = {"live", "partial"}
+
+def edition_window(now):
+    local = now.astimezone(ZONE)
+    if local.hour < MORNING_HOUR:
+        return None
+    start = EVENING_HOUR if local.hour >= EVENING_HOUR else MORNING_HOUR
+    return datetime.combine(local.date(), time(start), tzinfo=ZONE)
+
+def edition_is_current(edition, window_start, now):
+    if edition.get("edition_status") not in PUBLISHED_STATES:
+        return False
+    published = datetime.fromisoformat(edition["updated_at"].replace("Z", "+00:00"))
+    if published.tzinfo is None:
+        raise ValueError("Missing timezone on feed timestamp")
+    return window_start <= published <= now
 
 def needs_refresh():
     event = os.environ.get("GITHUB_EVENT_NAME", "")
@@ -19,13 +37,11 @@ def needs_refresh():
         print("Push or manual run: always publish.")
         return True
 
-    now = datetime.now(timezone.utc).astimezone(ZONE)
-    if now.hour < 5 or now.hour >= 23:
-        print("Outside the morning and afternoon publishing windows.")
+    now = datetime.now(timezone.utc)
+    window_start = edition_window(now)
+    if window_start is None:
+        print("Before today's morning publishing window.")
         return False
-
-    window_hour = 5 if now.hour < 12 else 12
-    window_start = datetime.combine(now.date(), time(window_hour, 0), tzinfo=ZONE)
     try:
         req = urllib.request.Request(
             URL + "?check=" + str(int(datetime.now(timezone.utc).timestamp())),
@@ -33,16 +49,12 @@ def needs_refresh():
         )
         with urllib.request.urlopen(req, timeout=20) as response:
             edition = json.load(response)
-        published = datetime.fromisoformat(edition["updated_at"].replace("Z", "+00:00"))
-        if published.tzinfo is None:
-            raise ValueError("Missing timezone on feed timestamp")
-        published_local = published.astimezone(ZONE)
-        if (published_local >= window_start and published_local <= now
-                and edition.get("edition_status") == "live"
-                and edition.get("audio_status") == "ready"):
-            print("Edition already published for this window:", published_local.isoformat())
+        # A published headlines edition counts even if optional feeds or audio fail,
+        # so retries do not keep replacing the same morning or evening edition.
+        if edition_is_current(edition, window_start, now):
+            print("Edition already published for this window:", edition["updated_at"])
             return False
-        print("Edition is stale, partial, or missing audio; retrying:", published_local.isoformat())
+        print("No published edition in this window; retrying:", edition.get("updated_at"))
     except Exception as exc:
         print("Could not verify published edition; refresh as a precaution:", exc)
     return True
