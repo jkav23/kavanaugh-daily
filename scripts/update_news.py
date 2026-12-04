@@ -56,6 +56,10 @@ CAPE_BRETON_CONTEXT = re.compile(r"\bcape breton\b|\bcbrm\b|\bglace bay\b|\bnort
 NS_CONTEXT = re.compile(r"\bnova scotia\b|(?<![A-Za-z])N\.S\.(?![A-Za-z])|\bhalifax\b|\bns government\b", re.I)
 WATERFORD = re.compile(r"\bwaterford\b", re.I)
 FOREIGN_WATERFORD = re.compile(r"\b(?:county waterford|co\.?\s+waterford|waterford city|waterford county|waterford united|waterford fc|ireland|irish|munster|gaelic|gaa|ohio|connecticut|michigan|wisconsin|california)\b", re.I)
+# This named facility is unambiguous in CBC's Nova Scotia reporting, even
+# when Google News strips the regional label and repeats just the headline.
+NEW_WATERFORD_HOSPITAL = re.compile(r"\bnew waterford (?:consolidated )?hospital\b", re.I)
+EXPLICIT_OTHER_WATERFORD = re.compile(r"\b(?:county waterford|co\.?\s+waterford|waterford (?:city|county|united|fc)|new waterford(?:\s*,\s*|\s+)(?:ireland|ohio|oh))\b", re.I)
 LOCAL_PUBLISHERS = {"cape breton post", "cape breton spectator", "cape breton regional municipality"}
 LOCAL_DOMAINS = ("capebretonpost.com", "capebretonspectator.com", "cbrm.ns.ca")
 
@@ -67,10 +71,13 @@ def local_story(section, title, description, publisher, publisher_url, regional_
  nova_scotia = bool(NS_CONTEXT.search(text))
  # Even a regional news source can run overseas stories.
  if WATERFORD.search(title):
+  if EXPLICIT_OTHER_WATERFORD.search(title):
+   return False
   if FOREIGN_WATERFORD.search(title) and not cape_breton and not re.search(r"\bnova scotia\b", title, re.I):
    return False
   if re.search(r"\bnew waterford\b", title, re.I):
-   return cape_breton or nova_scotia or local_publisher or regional_feed
+   cbc_hospital = (host == "cbc.ca" or host.endswith(".cbc.ca")) and bool(NEW_WATERFORD_HOSPITAL.search(title))
+   return cape_breton or nova_scotia or local_publisher or regional_feed or cbc_hospital
   # Other Waterfords are not the user's hometown.
   return cape_breton or bool(re.search(r"\bnova scotia\b", text, re.I))
  if section == "Cape Breton":
